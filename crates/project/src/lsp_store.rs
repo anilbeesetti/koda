@@ -428,6 +428,7 @@ impl language::File for LspFile {
             mtime: None,
             is_deleted: false,
             is_historic: true,
+            is_private: self.is_private(),
         }
     }
     fn is_private(&self) -> bool {
@@ -11781,7 +11782,7 @@ impl LspStore {
                 let timeout = this.read_with(cx, |_, cx| ProjectSettings::get_global(cx).global_lsp_settings.get_request_timeout())?;
                 // Extension language definitions are registered before their Wasm adapters finish loading.
                 let registered = async {
-                    while languages.adapter_for_name(&name).is_none() && !languages.is_lsp_adapter_available(&name) {
+                    while languages.adapter_for_name(&name).is_none() && !languages.available_lsp_adapter_names().contains(&name) {
                         registrations.next().await.context("The language registry stopped while restoring a library document")?;
                     }
                     anyhow::Ok(())
