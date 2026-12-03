@@ -1450,7 +1450,7 @@ async fn test_remote_local_settings_survive_new_worktree(
         json!({
             "project1": {
                 ".editorconfig": "root = true\n[*]\nindent_style = tab\ntab_width = 2\n",
-                ".zed": {
+                ".koda": {
                     "settings.json": r#"{"preferred_line_length": 42}"#
                 },
                 "src": {

@@ -4373,7 +4373,7 @@ async fn test_local_settings_after_host_adds_worktree_and_reconnects(
             json!({
                 ".editorconfig": "root = true\n[*]\nindent_style = tab\ntab_width = 2\n",
                 "a": {
-                    ".zed": {
+                    ".koda": {
                         "settings.json": r#"{ "preferred_line_length": 42 }"#
                     },
                     "a.txt": "a-contents",
@@ -4465,7 +4465,7 @@ async fn test_local_settings_after_host_adds_worktree_and_reconnects(
     client_a
         .fs()
         .insert_file(
-            path!("/dir/a/.zed/settings.json"),
+            path!("/dir/a/.koda/settings.json"),
             Vec::from(r#"{ "preferred_line_length": 43 }"#),
         )
         .await;
