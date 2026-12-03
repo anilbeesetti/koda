@@ -292,8 +292,13 @@ jobs:
             .ci-cache/cargo-sources/git
           enableCrossOsArchive: true
           key: ${{ steps.source-cache.outputs.cache-primary-key }}
-      - name: Save Linux build cache
+      - name: Remove workspace artifacts before caching
+        id: prune-build-cache
         if: ${{ !cancelled() && github.event_name != 'pull_request' && steps.build-cache.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        run: python3 script/ci-build-cache --target-dir target --include-test-extension
+      - name: Save Linux build cache
+        if: ${{ !cancelled() && github.event_name != 'pull_request' && steps.build-cache.outputs.cache-hit != 'true' && steps.prune-build-cache.outcome == 'success' }}
         continue-on-error: true
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
@@ -413,8 +418,13 @@ jobs:
           python3 script/ci-run stage 'macOS Kotlin download and startup' --
           cargo test --locked -p android_tools --lib kotlin_runtime::tests::
           -- --include-ignored --nocapture
-      - name: Save macOS build cache
+      - name: Remove workspace artifacts before caching
+        id: prune-build-cache
         if: ${{ !cancelled() && github.event_name != 'pull_request' && steps.build-cache.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        run: python3 script/ci-build-cache --target-dir target
+      - name: Save macOS build cache
+        if: ${{ !cancelled() && github.event_name != 'pull_request' && steps.build-cache.outputs.cache-hit != 'true' && steps.prune-build-cache.outcome == 'success' }}
         continue-on-error: true
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:

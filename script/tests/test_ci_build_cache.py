@@ -68,6 +68,25 @@ class BuildCacheTests(unittest.TestCase):
         self.assertEqual(workflow.count("            target/CACHEDIR.TAG\n"), 4)
         self.assertEqual(workflow.count("            extensions/test-extension/target/CACHEDIR.TAG\n"), 2)
 
+    def test_workflow_prunes_workspace_outputs_before_eligible_cache_saves(self):
+        workflow = (SCRIPT.parents[1] / ".github/workflows/fork_ci.yml").read_text()
+        linux, macos = workflow.split("  linux:\n", 1)[1].split("  macos:\n", 1)
+        for section, last_check, save, extension in (
+            (linux, "Build Zed", "Save Linux build cache", " --include-test-extension"),
+            (macos, "Test managed Kotlin runtime and process cleanup", "Save macOS build cache", ""),
+        ):
+            prune = section.index("name: Remove workspace artifacts before caching")
+            save_position = section.index(f"name: {save}")
+            self.assertLess(section.index(f"name: {last_check}"), prune)
+            self.assertLess(prune, save_position)
+            prune_step = section[prune:save_position]
+            self.assertIn("github.event_name != 'pull_request'", prune_step)
+            self.assertIn("steps.build-cache.outputs.cache-hit != 'true'", prune_step)
+            self.assertIn("!cancelled()", prune_step)
+            self.assertIn(f"run: python3 script/ci-build-cache --target-dir target{extension}\n", prune_step)
+            save_step = section[save_position:]
+            self.assertIn("steps.prune-build-cache.outcome == 'success'", save_step)
+
     def test_real_cargo_rebuilds_stale_local_api_and_preserves_external_artifacts(self):
         cargo = subprocess.check_output(["rustup", "which", "cargo"], text=True).strip()
         rustc = subprocess.check_output(["rustup", "which", "rustc"], text=True).strip()
@@ -126,13 +145,15 @@ class BuildCacheTests(unittest.TestCase):
             run("build", "--offline", "--locked", "-p", "ci_cache_app")
             run("build", "--offline", "--locked", "-p", "ci_cache_api", "--target-dir", str(extension_target))
             run("build", "--offline", "--locked", "-p", "ci_cache_api", "--target-dir", str(extension_target), "--target", "wasm32-wasip2")
-            local_artifacts = list(target.glob("debug/deps/libci_cache_api-*.rlib"))
-            local_artifacts += list(extension_target.glob("debug/deps/libci_cache_api-*.rlib"))
-            local_artifacts += list(extension_target.glob("wasm32-wasip2/debug/deps/libci_cache_api-*.rlib"))
+            application_artifacts = [path for path in target.rglob("ci_cache_app*")
+                                     if path.is_file() and path.parent.name in ("deps", "out")
+                                     and path.suffix in ("", ".exe")]
+            self.assertEqual(len(application_artifacts), 1)
+            local_artifacts = list(target.rglob("libci_cache_api-*.rlib"))
+            local_artifacts += list(extension_target.rglob("libci_cache_api-*.rlib"))
             self.assertEqual(len(local_artifacts), 3)
-            external_artifacts = list(target.glob("debug/deps/libci_cached_dependency-*.rlib"))
-            external_artifacts += list(extension_target.glob("debug/deps/libci_cached_dependency-*.rlib"))
-            external_artifacts += list(extension_target.glob("wasm32-wasip2/debug/deps/libci_cached_dependency-*.rlib"))
+            external_artifacts = list(target.rglob("libci_cached_dependency-*.rlib"))
+            external_artifacts += list(extension_target.rglob("libci_cached_dependency-*.rlib"))
             self.assertEqual(len(external_artifacts), 3)
             external_mtimes = {path: path.stat().st_mtime_ns for path in external_artifacts}
 
@@ -178,6 +199,7 @@ class BuildCacheTests(unittest.TestCase):
             subprocess.run([sys.executable, str(SCRIPT), "--target-dir", str(target), "--include-test-extension"],
                            cwd=workspace, env=env, check=True, capture_output=True, text=True)
             self.assertTrue(all(not path.exists() for path in local_artifacts))
+            self.assertTrue(all(not path.exists() for path in application_artifacts))
             self.assertEqual(sdk_version.read_text(), "34.0\n")
             run("build", "--offline", "--locked", "-p", "ci_cache_app")
             for path, mtime in external_mtimes.items():

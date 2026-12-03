@@ -45,7 +45,6 @@ impl LogcatPanel {
                 window,
                 cx,
             );
-            pane.set_can_navigate(false, cx);
             pane.display_nav_history_buttons(None);
             pane.set_should_display_tab_bar(|_, _| true);
             pane.set_zoom_out_on_close(false);
@@ -194,7 +193,7 @@ impl LogcatPanel {
         let (root, serial, targets) = view.read(cx).capture_context();
         let pane = if let Some(direction) = direction {
             let pane = Self::new_pane(self.workspace.clone(), self.project.clone(), window, cx);
-            self.center.split(&self.active_pane, &pane, direction, cx);
+            self.center.split(&self.active_pane, &pane, direction);
             pane
         } else {
             self.active_pane.clone()
@@ -217,7 +216,7 @@ impl LogcatPanel {
                     cx.emit(PanelEvent::ZoomOut);
                     cx.emit(PanelEvent::Close);
                 } else {
-                    self.center.remove(pane, cx).log_err();
+                    self.center.remove(pane).log_err();
                     self.active_pane = self.center.first_pane();
                 }
             }
