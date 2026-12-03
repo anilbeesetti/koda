@@ -126,13 +126,11 @@ class BuildCacheTests(unittest.TestCase):
             run("build", "--offline", "--locked", "-p", "ci_cache_app")
             run("build", "--offline", "--locked", "-p", "ci_cache_api", "--target-dir", str(extension_target))
             run("build", "--offline", "--locked", "-p", "ci_cache_api", "--target-dir", str(extension_target), "--target", "wasm32-wasip2")
-            local_artifacts = list(target.glob("debug/deps/libci_cache_api-*.rlib"))
-            local_artifacts += list(extension_target.glob("debug/deps/libci_cache_api-*.rlib"))
-            local_artifacts += list(extension_target.glob("wasm32-wasip2/debug/deps/libci_cache_api-*.rlib"))
+            local_artifacts = list(target.rglob("libci_cache_api-*.rlib"))
+            local_artifacts += list(extension_target.rglob("libci_cache_api-*.rlib"))
             self.assertEqual(len(local_artifacts), 3)
-            external_artifacts = list(target.glob("debug/deps/libci_cached_dependency-*.rlib"))
-            external_artifacts += list(extension_target.glob("debug/deps/libci_cached_dependency-*.rlib"))
-            external_artifacts += list(extension_target.glob("wasm32-wasip2/debug/deps/libci_cached_dependency-*.rlib"))
+            external_artifacts = list(target.rglob("libci_cached_dependency-*.rlib"))
+            external_artifacts += list(extension_target.rglob("libci_cached_dependency-*.rlib"))
             self.assertEqual(len(external_artifacts), 3)
             external_mtimes = {path: path.stat().st_mtime_ns for path in external_artifacts}
 
