@@ -449,6 +449,7 @@ mod tests {
                 host: std::net::Ipv4Addr::LOCALHOST.into(),
                 port: 12345,
                 timeout: None,
+                stdio_proxy: None,
             }),
         ] {
             let arguments: InitializeRequestArguments =
