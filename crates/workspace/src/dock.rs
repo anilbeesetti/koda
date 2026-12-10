@@ -1632,6 +1632,7 @@ pub mod test {
         pub flexible: bool,
         pub activation_priority: u32,
         pub enabled: bool,
+        pub pane: Option<Entity<Pane>>,
     }
     actions!(test_only, [ToggleTestPanel]);
 
@@ -1650,6 +1651,7 @@ pub mod test {
                 flexible: false,
                 activation_priority,
                 enabled: true,
+                pane: None,
             }
         }
 
@@ -1773,6 +1775,10 @@ pub mod test {
 
         fn activation_priority(&self) -> u32 {
             self.activation_priority
+        }
+
+        fn pane(&self) -> Option<Entity<Pane>> {
+            self.pane.clone()
         }
     }
 

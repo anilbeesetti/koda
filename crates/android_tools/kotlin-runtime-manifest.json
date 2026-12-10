@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "release_tag": "koda-271.2085.0-android-10-6eae63faeb0a",
-  "upstream_version": "271.2085.0",
-  "upstream_source_commit": "ce29f8446ba2d60ba914d23dd8ddf2f1b410dc6e",
-  "upstream_archive_sha256": "2d22388f58be6f4dfa7a8f18c1e231871164dcacc16e407559029d7232816b4a",
-  "patch_revision": "android-10",
-  "recipe_sha256": "6eae63faeb0af2f085cf93c210c1c35672fb9ef06937ccbfd3c7d78137971ce6",
-  "build_commit": "408823682a4b280346f03e7f6af4c4b6483b1d50",
+  "release_tag": "koda-271.3588.0-android-11-8f9ac662c056",
+  "upstream_version": "271.3588.0",
+  "upstream_source_commit": "8146e8634a426dc71e8d33cdfb7edfaf2cea70cd",
+  "upstream_archive_sha256": "db72f02b4a70936133d66ffbe7540bbed1da3740ab4822dc6684edd04e51b296",
+  "patch_revision": "android-11",
+  "recipe_sha256": "8f9ac662c0567eb1f12aef37b22df5fb1a3b9764eb46996161a8f38be5ef92e7",
+  "build_commit": "2c83a18188fdfbf96faaee63def0b8b64f8c4514",
   "artifacts": [
     {
       "platform": "macos-aarch64",
-      "name": "koda-271.2085.0-android-10-6eae63faeb0a-macos-aarch64.tar.gz",
-      "sha256": "c2159e3f2188f434ebfdd48aa65ade848f981f262581ea04598d4fc738d09a71",
-      "size": 361725588,
+      "name": "koda-271.3588.0-android-11-8f9ac662c056-macos-aarch64.tar.gz",
+      "sha256": "8f263f2d0e26dc7b8e3505d878fe4e0ffac56c1696104e09e7acde9beb2169f4",
+      "size": 363321084,
       "entrypoint": "kotlin-server/bin/intellij-server"
     }
   ]
