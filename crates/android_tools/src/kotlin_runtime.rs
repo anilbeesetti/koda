@@ -16,7 +16,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-pub const PATCH_REVISION: &str = "android-10";
+pub const PATCH_REVISION: &str = "android-11";
 pub const UPDATE_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 const REPOSITORY: &str = "anilbeesetti/kotlin-lsp";
 const PLATFORM: &str = "macos-aarch64";
@@ -98,7 +98,7 @@ fn version(value: &str) -> Option<[u32; 3]> {
 }
 
 pub(crate) fn compatible_version(value: &str) -> bool {
-    version(value).is_some_and(|version| version >= [271, 2085, 0])
+    version(value).is_some_and(|version| version >= [271, 3588, 0])
 }
 
 fn hex(value: &str, length: usize) -> bool {
@@ -871,7 +871,7 @@ mod tests {
         let (version, revision) = if legacy {
             ("263.4702.0", "android-8")
         } else {
-            ("263.7084.0", "android-9")
+            ("271.2085.0", "android-10")
         };
         let server = directory.join("kotlin-server");
         fs::write(
@@ -943,7 +943,7 @@ mod tests {
             assert!(format!("{error:#}").contains("Connect"));
             assert_eq!(fs::read(&metadata)?, before);
             assert!(expired.is_file());
-            let replacement = fixture(profile.path(), "271.3000.0")?;
+            let replacement = fixture(profile.path(), "271.5000.0")?;
             assert!(
                 manage_at(
                     profile.path(),
@@ -992,7 +992,7 @@ mod tests {
                 .is_err()
             );
             assert_eq!(fs::read(&metadata)?, before);
-            let replacement = fixture(profile.path(), "271.3000.0")?;
+            let replacement = fixture(profile.path(), "271.5000.0")?;
             let repaired = install(profile.path(), &replacement)?;
             assert_eq!(resolve_at(profile.path())?, repaired);
             assert!(expired.is_file());
@@ -1030,35 +1030,41 @@ mod tests {
                 json!({"tag_name":tag,"draft":draft,"prerelease":prerelease,"published_at":"2026-10-11T00:00:00Z","assets":[{"name":format!("{tag}-{platform}.tar.gz"),"browser_download_url":"","size":1}]}),
             )?)
         };
-        let expected = "koda-271.2085.0-android-10-abcdef012345";
+        let expected = "koda-271.3588.0-android-11-abcdef012345";
         let releases = vec![
             release(expected, false, false, PLATFORM)?,
             release(
-                "koda-271.3000.0-android-10-abcdef012345",
+                "koda-271.2085.0-android-10-abcdef012345",
+                false,
+                false,
+                PLATFORM,
+            )?,
+            release(
+                "koda-271.5000.0-android-11-abcdef012345",
                 true,
                 false,
                 PLATFORM,
             )?,
             release(
-                "koda-271.4000.0-android-10-abcdef012345",
+                "koda-271.4000.0-android-11-abcdef012345",
                 false,
                 true,
                 PLATFORM,
             )?,
             release(
-                "koda-272.1000.0-android-11-abcdef012345",
+                "koda-272.1000.0-android-12-abcdef012345",
                 false,
                 false,
                 PLATFORM,
             )?,
             release(
-                "koda-271.5000.0-android-10-abcdef012345",
+                "koda-271.5000.0-android-11-abcdef012345",
                 false,
                 false,
                 "linux-x64",
             )?,
             release(
-                "koda-263.4702.0-android-10-abcdef012345",
+                "koda-263.4702.0-android-11-abcdef012345",
                 false,
                 false,
                 PLATFORM,
@@ -1070,11 +1076,13 @@ mod tests {
                 .tag_name,
             expected
         );
+        assert!(!compatible_version("271.2085.0"));
+        assert!(compatible_version(kotlin::OFFICIAL_VERSION));
         assert_eq!(
-            tag_version("koda-+271.2085.0-android-10-abcdef012345"),
+            tag_version("koda-+271.3588.0-android-11-abcdef012345"),
             None
         );
-        assert_eq!(tag_version("koda-271.2085.0-android-10-../../unsafe"), None);
+        assert_eq!(tag_version("koda-271.3588.0-android-11-../../unsafe"), None);
         Ok(())
     }
 
@@ -1084,7 +1092,7 @@ mod tests {
         runtime.artifact()?;
         for mutate in [
             |r: &mut Runtime| r.schema = 2,
-            |r: &mut Runtime| r.patch_revision = "android-11".into(),
+            |r: &mut Runtime| r.patch_revision = "android-12".into(),
             |r: &mut Runtime| r.upstream_version = "invalid".into(),
             |r: &mut Runtime| {
                 r.upstream_version = "invalid".into();
@@ -1105,9 +1113,9 @@ mod tests {
     #[test]
     fn upgrades_are_transactional_and_rollback_keeps_both_generations() -> Result<()> {
         let profile = tempfile::tempdir()?;
-        let first = fixture(profile.path(), "271.2085.0")?;
+        let first = fixture(profile.path(), "271.3588.0")?;
         let original = install(profile.path(), &first)?;
-        let second = fixture(profile.path(), "271.3000.0")?;
+        let second = fixture(profile.path(), "271.5000.0")?;
         let failed = manage_at(
             profile.path(),
             "install",
@@ -1140,9 +1148,9 @@ mod tests {
     #[test]
     fn cancellation_checksum_failure_and_network_failure_preserve_active() -> Result<()> {
         let profile = tempfile::tempdir()?;
-        let first = fixture(profile.path(), "271.2085.0")?;
+        let first = fixture(profile.path(), "271.3588.0")?;
         let original = install(profile.path(), &first)?;
-        let next = fixture(profile.path(), "271.3000.0")?;
+        let next = fixture(profile.path(), "271.5000.0")?;
         let cancel = AtomicBool::new(false);
         let cancelled_install = manage_at(
             profile.path(),
@@ -1207,7 +1215,7 @@ mod tests {
     #[test]
     fn offline_throttling_and_downgrade_do_not_download() -> Result<()> {
         let profile = tempfile::tempdir()?;
-        let current = fixture(profile.path(), "271.3000.0")?;
+        let current = fixture(profile.path(), "271.5000.0")?;
         let original = install(profile.path(), &current)?;
         for offline in [false, true] {
             let result = manage_at(
@@ -1221,7 +1229,7 @@ mod tests {
             )?;
             assert_eq!(result, original);
         }
-        let older = fixture(profile.path(), "271.2085.0")?;
+        let older = fixture(profile.path(), "271.3588.0")?;
         assert_eq!(install(profile.path(), &older)?, original);
         Ok(())
     }
@@ -1229,7 +1237,7 @@ mod tests {
     #[test]
     fn inventory_tampering_and_profile_lock_are_detected() -> Result<()> {
         let profile = tempfile::tempdir()?;
-        let runtime = fixture(profile.path(), "271.2085.0")?;
+        let runtime = fixture(profile.path(), "271.3588.0")?;
         let server = install(profile.path(), &runtime)?;
         let lock = fs::OpenOptions::new()
             .append(true)
@@ -1248,14 +1256,14 @@ mod tests {
             let body = body.to_string();
             format!("Content-Length: {}\r\n\r\n{body}", body.len())
         };
-        let good = message(json!({"id":1,"result":{"serverInfo":{"version":"ILS-271.2085.0"}}}));
-        read_initialization(good.as_bytes(), "271.2085.0")?;
-        assert!(read_initialization(&b""[..], "271.2085.0").is_err());
-        assert!(read_initialization(good.as_bytes(), "271.3000.0").is_err());
+        let good = message(json!({"id":1,"result":{"serverInfo":{"version":"ILS-271.3588.0"}}}));
+        read_initialization(good.as_bytes(), "271.3588.0")?;
+        assert!(read_initialization(&b""[..], "271.3588.0").is_err());
+        assert!(read_initialization(good.as_bytes(), "271.5000.0").is_err());
         assert!(
             read_initialization(
                 message(json!({"id":1,"error":{"message":"expired"}})).as_bytes(),
-                "271.2085.0"
+                "271.3588.0"
             )
             .is_err()
         );
@@ -1353,14 +1361,14 @@ mod tests {
     #[test]
     fn startup_probe_stops_process_group_and_reports_expiration() -> Result<()> {
         let profile = tempfile::tempdir()?;
-        let runtime = fixture(profile.path(), "271.2085.0")?;
+        let runtime = fixture(profile.path(), "271.3588.0")?;
         let binary = install(profile.path(), &runtime)?;
         let directory = binary
             .parent()
             .and_then(Path::parent)
             .and_then(Path::parent)
             .context("Missing fixture directory")?;
-        let body = json!({"id":1,"result":{"serverInfo":{"version":"ILS-271.2085.0"}}}).to_string();
+        let body = json!({"id":1,"result":{"serverInfo":{"version":"ILS-271.3588.0"}}}).to_string();
         fs::write(
             &binary,
             format!(
