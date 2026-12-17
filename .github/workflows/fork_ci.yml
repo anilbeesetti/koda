@@ -278,8 +278,8 @@ jobs:
             --test-threads "$CI_TEST_THREADS" --status-level=fail --final-status-level=fail
       - name: Test vendored GPUI list and hang regressions
         run: |
-          cargo test --locked --manifest-path vendor/gpui/Cargo.toml -p gpui --lib elements::list::test
-          cargo test --locked --manifest-path vendor/gpui/Cargo.toml -p gpui --lib app_flushes_its_hang_monitor_on_shutdown
+          cargo test --locked --manifest-path vendor/gpui/Cargo.toml -p gpui --features profiler --lib elements::list::test
+          cargo test --locked --manifest-path vendor/gpui/Cargo.toml -p gpui --features profiler --lib app_flushes_its_hang_monitor_on_shutdown
       - name: Build Zed
         if: success() || failure()
         run: python3 script/ci-run stage 'Linux app build' -- cargo build --locked --keep-going -p zed --bin koda
