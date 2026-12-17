@@ -19896,7 +19896,8 @@ mod tests {
             _: (),
             _: PathBuf,
             _: &Arc<dyn LspAdapterDelegate>,
-        ) -> impl Send + Future<Output = Result<LanguageServerBinary>> + use<> {
+            _: AsyncApp,
+        ) -> impl Future<Output = Result<LanguageServerBinary>> + use<> {
             async { anyhow::bail!("Unexpected extension download") }
         }
 
@@ -19904,6 +19905,7 @@ mod tests {
             &self,
             _: PathBuf,
             _: &dyn LspAdapterDelegate,
+            _: AsyncApp,
         ) -> Option<LanguageServerBinary> {
             None
         }
