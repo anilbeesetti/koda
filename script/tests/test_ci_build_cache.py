@@ -41,10 +41,17 @@ class BuildCacheTests(unittest.TestCase):
 
     def test_extension_cleanup_includes_host_and_wasi_artifacts(self):
         with patch.object(sys, "argv", [str(SCRIPT), "--target-dir", "cache", "--include-test-extension"]):
-            with patch.object(cache, "clean_workspace") as clean:
+            with patch.object(cache, "clean_workspace") as clean, patch.object(cache.Path, "is_file", return_value=True):
                 cache.main()
         extension = Path("extensions/test-extension/target")
-        self.assertEqual(clean.call_args_list, [call(Path("cache")), call(extension), call(extension, "wasm32-wasip2")])
+        self.assertEqual(clean.call_args_list, [
+            call(Path("cache"), None),
+            call(Path("cache"), None, manifest=Path("vendor/gpui/Cargo.toml")),
+            call(extension, None),
+            call(extension, None, manifest=Path("vendor/gpui/Cargo.toml")),
+            call(extension, "wasm32-wasip2"),
+            call(extension, "wasm32-wasip2", manifest=Path("vendor/gpui/Cargo.toml")),
+        ])
 
     def test_workflow_invalidates_after_restore_before_compilation(self):
         workflow = (SCRIPT.parents[1] / ".github/workflows/fork_ci.yml").read_text()
@@ -105,7 +112,7 @@ class BuildCacheTests(unittest.TestCase):
             git("-c", "user.name=CI cache test", "-c", "user.email=cache@example.invalid", "commit", "-qm", "fixture")
             revision = git("rev-parse", "HEAD")
             workspace.mkdir()
-            (workspace / "Cargo.toml").write_text('[workspace]\nmembers=["api","app"]\nresolver="2"\n')
+            (workspace / "Cargo.toml").write_text('[workspace]\nmembers=["api","app"]\nexclude=["vendor/gpui"]\nresolver="2"\n')
             for name in ("api", "app"):
                 package = workspace / name
                 (package / "src").mkdir(parents=True)
@@ -114,9 +121,18 @@ class BuildCacheTests(unittest.TestCase):
                 manifest.write(f'\n[dependencies]\nci_cached_dependency={{git="{dependency.as_uri()}",rev="{revision}"}}\n')
             with (workspace / "app/Cargo.toml").open("a") as manifest:
                 manifest.write('\n[dependencies]\nci_cache_api={path="../api"}\n')
+            vendor = workspace / "vendor/gpui"
+            (vendor / "api/src").mkdir(parents=True)
+            (vendor / "Cargo.toml").write_text('[workspace]\nmembers=["api"]\nresolver="2"\n')
+            (vendor / "api/Cargo.toml").write_text('[package]\nname="ci_vendored_api"\nversion="0.1.0"\nedition="2021"\n')
+            vendor_source = vendor / "api/src/lib.rs"
+            vendor_source.write_text("pub fn old_value() -> u32 { 11 }")
+            vendor_mtime = vendor_source.stat().st_mtime_ns
+            with (workspace / "api/Cargo.toml").open("a") as manifest:
+                manifest.write('ci_vendored_api={path="../vendor/gpui/api"}\n')
             api_source = workspace / "api/src/lib.rs"
             app_source = workspace / "app/src/main.rs"
-            api_source.write_text("pub fn old_api() -> u32 { ci_cached_dependency::value() }")
+            api_source.write_text("pub fn old_api() -> u32 { ci_cached_dependency::value() + ci_vendored_api::old_value() }")
             app_source.write_text('fn main() { println!("{}", ci_cache_api::old_api()); }')
             original_mtime = api_source.stat().st_mtime_ns
             target = workspace / "target"
@@ -132,6 +148,7 @@ class BuildCacheTests(unittest.TestCase):
                 return result
 
             run("generate-lockfile")
+            run("generate-lockfile", "--manifest-path", str(vendor / "Cargo.toml"))
             env["CARGO_NET_OFFLINE"] = "true"
             self.assertFalse(target.exists())
             self.assertFalse(extension_target.exists())
@@ -152,6 +169,9 @@ class BuildCacheTests(unittest.TestCase):
             local_artifacts = list(target.rglob("libci_cache_api-*.rlib"))
             local_artifacts += list(extension_target.rglob("libci_cache_api-*.rlib"))
             self.assertEqual(len(local_artifacts), 3)
+            vendor_artifacts = list(target.rglob("libci_vendored_api-*.rlib"))
+            vendor_artifacts += list(extension_target.rglob("libci_vendored_api-*.rlib"))
+            self.assertEqual(len(vendor_artifacts), 3)
             external_artifacts = list(target.rglob("libci_cached_dependency-*.rlib"))
             external_artifacts += list(extension_target.rglob("libci_cached_dependency-*.rlib"))
             self.assertEqual(len(external_artifacts), 3)
@@ -178,7 +198,9 @@ class BuildCacheTests(unittest.TestCase):
             sdk_version.parent.mkdir()
             sdk_version.write_text("34.0\n")
 
-            api_source.write_text("pub fn new_api() -> u32 { ci_cached_dependency::value() }")
+            vendor_source.write_text("pub fn new_value() -> u32 { 11 }")
+            os.utime(vendor_source, ns=(vendor_mtime, vendor_mtime))
+            api_source.write_text("pub fn new_api() -> u32 { ci_cached_dependency::value() + ci_vendored_api::new_value() }")
             os.utime(api_source, ns=(original_mtime, original_mtime))
             app_source.write_text('fn main() { println!("{}", ci_cache_api::new_api()); }')
             stale = run("build", "--offline", "--locked", "-p", "ci_cache_app", check=False)
@@ -196,12 +218,19 @@ class BuildCacheTests(unittest.TestCase):
             self.assertTrue(all(path.exists() for path in local_artifacts))
             marker.write_bytes(cached_marker)
 
+            run("clean", "--locked", "--workspace", "--profile", "dev", "--target-dir", str(target))
+            vendor_stale = run("build", "--offline", "--locked", "-p", "ci_cache_app", check=False)
+            self.assertNotEqual(vendor_stale.returncode, 0)
+            self.assertIn("cannot find function `new_value`", vendor_stale.stderr)
+            self.assertTrue(all(path.exists() for path in vendor_artifacts))
+
             subprocess.run([sys.executable, str(SCRIPT), "--target-dir", str(target), "--include-test-extension"],
                            cwd=workspace, env=env, check=True, capture_output=True, text=True)
-            self.assertTrue(all(not path.exists() for path in local_artifacts))
+            self.assertTrue(all(not path.exists() for path in local_artifacts + vendor_artifacts))
             self.assertTrue(all(not path.exists() for path in application_artifacts))
             self.assertEqual(sdk_version.read_text(), "34.0\n")
             run("build", "--offline", "--locked", "-p", "ci_cache_app")
+            self.assertEqual(subprocess.check_output([str(target / "debug/ci_cache_app")], text=True).strip(), "18")
             for path, mtime in external_mtimes.items():
                 self.assertEqual(path.stat().st_mtime_ns, mtime)
 

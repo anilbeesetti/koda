@@ -52,7 +52,8 @@ fi
 rustup show active-toolchain
 rustc --version
 cargo --version
-cargo test --locked -p collections -p sum_tree -p zlog --lib
+cargo test --locked -p collections -p zlog --lib
+cargo test --locked --manifest-path vendor/gpui/Cargo.toml -p sum_tree --lib
 
 test "$(uname -m)" = x86_64 || {
     printf 'The retained desktop/Android tools target Debian 13 x86_64.\n' >&2

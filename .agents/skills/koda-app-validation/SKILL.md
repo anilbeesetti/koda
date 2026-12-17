@@ -161,7 +161,8 @@ for saved/unsaved/restored renderer probes using an extracted bundled runtime.
 ## Focused tests
 
 ```bash
-cargo test --locked -p collections -p sum_tree -p zlog --lib
+cargo test --locked -p collections -p zlog --lib
+cargo test --locked --manifest-path vendor/gpui/Cargo.toml -p sum_tree --lib
 .agents/skills/koda-app-validation/scripts/test-android.sh
 cargo fmt --all -- --check
 ./script/clippy --locked -p android_tools -p android_ui
