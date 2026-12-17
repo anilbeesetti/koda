@@ -2471,9 +2471,11 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn open_output_in_editor_dumps_terminal_content(cx: &mut TestAppContext) {
+    async fn open_output_in_editor_requires_explicit_action_and_creates_unsaved_snapshot(
+        cx: &mut TestAppContext,
+    ) {
         let (project, workspace, window_handle) = init_test_with_window(cx).await;
-        let (_pane, terminal, _terminal_view) =
+        let (pane, terminal, terminal_view) =
             add_display_only_terminal(&project, window_handle, true, false, cx);
         let mut cx = VisualTestContext::from_window(window_handle.into(), cx);
 
@@ -2487,50 +2489,140 @@ mod tests {
         cx.run_until_parked();
 
         cx.update(|window, cx| {
+            assert_eq!(pane.read(cx).items_len(), 1);
+            assert_eq!(pane.read(cx).items_of_type::<Editor>().count(), 0);
+            assert_eq!(
+                workspace
+                    .read(cx)
+                    .active_item(cx)
+                    .and_then(|item| item.downcast::<TerminalView>()),
+                Some(terminal_view.clone()),
+                "Receiving terminal output must preserve the current item"
+            );
+            assert!(
+                terminal_view
+                    .read(cx)
+                    .focus_handle
+                    .contains_focused(window, cx)
+            );
             window.dispatch_action(Box::new(OpenOutputInEditor), cx);
         });
         cx.run_until_parked();
 
-        cx.update(|_, cx| {
+        let editor = cx.update(|_, cx| {
             let editor = workspace
                 .read(cx)
                 .active_item(cx)
                 .and_then(|item| item.downcast::<Editor>())
                 .expect("terminal output should be open in an editor");
+            assert_eq!(pane.read(cx).items_len(), 2);
             assert_eq!(
                 editor.read(cx).buffer().read(cx).snapshot(cx).text(),
                 expected
             );
+            let buffer = editor
+                .read(cx)
+                .buffer()
+                .read(cx)
+                .as_singleton()
+                .expect("the snapshot should have its own buffer");
+            let buffer = buffer.read(cx);
+            assert!(buffer.file().is_none(), "The snapshot must remain untitled");
+            assert!(buffer.is_dirty(), "The snapshot must remain unsaved");
+            assert_eq!(
+                buffer
+                    .language()
+                    .map(|language| language.name().to_string()),
+                Some("Plain Text".to_owned())
+            );
+            editor
+        });
+
+        terminal.update(&mut cx, |terminal, cx| {
+            terminal.write_output(b"later output\r\n", cx);
+        });
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            assert!(terminal.read(cx).get_content().contains("later output"));
+            assert_eq!(
+                editor.read(cx).buffer().read(cx).snapshot(cx).text(),
+                expected,
+                "Subsequent terminal output must not change the explicit snapshot"
+            );
+            assert_eq!(pane.read(cx).items_len(), 2);
         });
     }
 
     #[gpui::test]
-    async fn open_selection_in_editor_dumps_selected_text(cx: &mut TestAppContext) {
+    async fn open_selection_in_editor_without_selection_preserves_terminal(
+        cx: &mut TestAppContext,
+    ) {
         let (project, workspace, window_handle) = init_test_with_window(cx).await;
-        let (_pane, terminal, _terminal_view) =
+        let (pane, terminal, terminal_view) =
             add_display_only_terminal(&project, window_handle, true, false, cx);
         let mut cx = VisualTestContext::from_window(window_handle.into(), cx);
 
-        let expected = cx.update(|window, cx| {
+        cx.update(|window, cx| {
             terminal.update(cx, |terminal, cx| {
-                terminal.write_output(b"hello\r\nworld\r\n", cx);
+                terminal.write_output(b"unselected output\r\n", cx);
                 terminal.sync(MouseInputMode::ReportToTerminal, window, cx);
-                terminal.select_all();
-                terminal.sync(MouseInputMode::ReportToTerminal, window, cx);
-                terminal
-                    .selection_text()
-                    .map(str::to_owned)
-                    .expect("select all should produce a selection")
-            })
+                assert!(terminal.selection_text().is_none());
+            });
         });
         cx.run_until_parked();
-
         cx.update(|window, cx| {
             window.dispatch_action(Box::new(OpenSelectionInEditor), cx);
         });
         cx.run_until_parked();
 
-        cx.update(|_, cx| {
+        cx.update(|window, cx| {
+            assert_eq!(pane.read(cx).items_len(), 1);
+            assert_eq!(pane.read(cx).items_of_type::<Editor>().count(), 0);
+            assert_eq!(
+                workspace
+                    .read(cx)
+                    .active_item(cx)
+                    .and_then(|item| item.downcast::<TerminalView>()),
+                Some(terminal_view.clone())
+            );
+            assert!(
+                terminal_view
+                    .read(cx)
+                    .focus_handle
+                    .contains_focused(window, cx)
+            );
+        });
+    }
+
+    #[gpui::test]
+    async fn open_selection_in_editor_creates_selected_text_snapshot(cx: &mut TestAppContext) {
+        let (project, workspace, window_handle) = init_test_with_window(cx).await;
+        let (pane, terminal, _terminal_view) =
+            add_display_only_terminal(&project, window_handle, true, false, cx);
+        let mut cx = VisualTestContext::from_window(window_handle.into(), cx);
+
+        cx.update(|window, cx| {
+            terminal.update(cx, |terminal, cx| {
+                terminal.write_output(b"hello\r\nworld\r\n", cx);
+                terminal.sync(MouseInputMode::ReportToTerminal, window, cx);
+                terminal.matches.push(Range::new(
+                    terminal::Point::new(0, 0),
+                    terminal::Point::new(0, 4),
+                ));
+                terminal.activate_match(0);
+                terminal.sync(MouseInputMode::ReportToTerminal, window, cx);
+                assert_eq!(terminal.selection_text(), Some("hello"));
+            })
+        });
+        cx.run_until_parked();
+
+        cx.update(|window, cx| {
+            assert_eq!(pane.read(cx).items_of_type::<Editor>().count(), 0);
+            window.dispatch_action(Box::new(OpenSelectionInEditor), cx);
+        });
+        cx.run_until_parked();
+
+        let editor = cx.update(|_, cx| {
             let editor = workspace
                 .read(cx)
                 .active_item(cx)
@@ -2538,7 +2630,24 @@ mod tests {
                 .expect("terminal selection should be open in an editor");
             assert_eq!(
                 editor.read(cx).buffer().read(cx).snapshot(cx).text(),
-                expected
+                "hello"
+            );
+            assert_eq!(pane.read(cx).items_len(), 2);
+            editor
+        });
+
+        terminal.update(&mut cx, |terminal, cx| {
+            terminal
+                .replace_display_output(b"replacement output", cx)
+                .expect("replace terminal output");
+        });
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            assert!(terminal.read(cx).selection_text().is_none());
+            assert_eq!(
+                editor.read(cx).buffer().read(cx).snapshot(cx).text(),
+                "hello",
+                "Replacing terminal output and selection must leave the snapshot intact"
             );
         });
     }
